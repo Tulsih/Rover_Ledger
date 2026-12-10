@@ -6,11 +6,6 @@ const { DocumentCaShares } = require('../models');
  * Repository for managing document_ca_shares table
  */
 class DocumentCaShareRepository {
-  /**
-   * Find sharing record by document ID
-   * @param {string} documentId
-   * @returns {Promise<object|null>}
-   */
   async findByDocumentId(documentId) {
     if (!documentId) return null;
     const results = await db
@@ -21,12 +16,6 @@ class DocumentCaShareRepository {
 
     return results[0] || null;
   }
-
-  /**
-   * Find sharing records for multiple document IDs (batch lookup)
-   * @param {string[]} documentIds
-   * @returns {Promise<Map<string, object>>}
-   */
   async findByDocumentIds(documentIds) {
     if (!documentIds || documentIds.length === 0) return new Map();
 
@@ -41,19 +30,25 @@ class DocumentCaShareRepository {
     }
     return map;
   }
-
-  /**
-   * Record a document share to CA
-   * @param {object} params
-   * @returns {Promise<object>}
-   */
-  async createShare({ documentId, googleDriveFileId, googleDriveWebViewLink, caEmail, sharedByUserId }) {
+  async createShare({
+    documentId,
+    oneDriveItemId = null,
+    oneDriveWebUrl = null,
+    folderPath = null,
+    googleDriveFileId = null,
+    googleDriveWebViewLink = null,
+    caEmail,
+    sharedByUserId,
+  }) {
     const inserted = await db
       .insert(DocumentCaShares)
       .values({
         documentId,
+        oneDriveItemId,
+        oneDriveWebUrl,
+        folderPath,
         googleDriveFileId,
-        googleDriveWebViewLink: googleDriveWebViewLink || null,
+        googleDriveWebViewLink,
         caEmail,
         sharedByUserId,
         sharedAt: new Date(),

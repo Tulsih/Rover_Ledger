@@ -21,7 +21,7 @@ const getMicrosoftAuthUrl = (state = 'rover_ledger_login', customRedirectUri = n
     response_type: 'code',
     redirect_uri: customRedirectUri || REDIRECT_URI,
     response_mode: 'query',
-    scope: 'openid profile email User.Read',
+    scope: 'email User.Read',//openid profile 
     state,
   };
 
@@ -48,7 +48,7 @@ const exchangeCodeForTokens = async (code, customRedirectUri = null, codeVerifie
     code: code.trim(),
     redirect_uri: resolvedRedirectUri,
     grant_type: 'authorization_code',
-    scope: 'openid profile email User.Read',
+    scope: 'openid profile email User.Read',//openid profile 
   });
 
   // Attach PKCE code_verifier if provided by client/mobile app (Public Client flow)
@@ -60,15 +60,15 @@ const exchangeCodeForTokens = async (code, customRedirectUri = null, codeVerifie
     bodyParams.append('client_secret', CLIENT_SECRET);
   }
 
-  console.log('📤 [Microsoft Token Exchange Request]:', {
-    tokenUrl,
-    client_id: CLIENT_ID,
-    redirect_uri: resolvedRedirectUri,
-    code_length: code.trim().length,
-    has_code_verifier: !!cleanVerifier,
-    code_verifier_length: cleanVerifier ? cleanVerifier.length : 0,
-    has_client_secret: !!CLIENT_SECRET,
-  });
+  // console.log('📤 [Microsoft Token Exchange Request]:', {
+  //   tokenUrl,
+  //   client_id: CLIENT_ID,
+  //   redirect_uri: resolvedRedirectUri,
+  //   code_length: code.trim().length,
+  //   has_code_verifier: !!cleanVerifier,
+  //   code_verifier_length: cleanVerifier ? cleanVerifier.length : 0,
+  //   has_client_secret: !!CLIENT_SECRET,
+  // });
 
   try {
     const response = await axios.post(tokenUrl, bodyParams.toString(), {

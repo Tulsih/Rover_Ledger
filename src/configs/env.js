@@ -24,11 +24,16 @@ const env = {
 
   // Microsoft OAuth configuration (Entra ID)
   microsoftClientId: process.env.MICROSOFT_CLIENT_ID,
-  microsoftTenantId: process.env.MICROSOFT_TENANT_ID,
+  microsoftTenantId: process.env.MICROSOFT_TENANT_ID ,
   microsoftClientSecret: process.env.MICROSOFT_CLIENT_SECRET,
   microsoftRedirectUri: process.env.MICROSOFT_REDIRECT_URI || 'roverledger://auth',
 
-  // Microsoft OneDrive / SharePoint storage configuration
+  // Microsoft OneDrive Admin OAuth (Delegated CA Sharing)
+  microsoftOneDriveTenantId: process.env.MICROSOFT_ONEDRIVE_TENANT_ID || process.env.MICROSOFT_TENANT_ID || 'common',
+  microsoftOneDriveRedirectUri:
+    process.env.MICROSOFT_ONEDRIVE_REDIRECT_URI ||'https://healthvault.share.zrok.io/auth/onedrive/callback',
+
+  // Microsoft OneDrive / SharePoint storage configuration (App-Only Primary Storage)
   microsoftDriveId: process.env.MICROSOFT_DRIVE_ID,
   microsoftFolderId: process.env.MICROSOFT_FOLDER_ID,
 
@@ -41,13 +46,20 @@ const env = {
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean),
 
-  // Google OAuth & Google Drive configuration
-  googleClientId: process.env.GOOGLE_CLIENT_ID || process.env.GoogleClientId,
-  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || process.env.googleClientSecret,
-  googleRedirectUri: process.env.GOOGLE_REDIRECT_URI || process.env.GoogleRedirectURIs || 'http://localhost:3003/auth/google/callback',
-  googleServiceAccountEmail: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || process.env['Google service account email'],
+  // CA Outlook email & Token Encryption
   caEmailDefault: process.env.CA_EMAIL_DEFAULT || 'shraddhac734@gmail.com',
-  googleTokenEncryptionKey: process.env.GOOGLE_TOKEN_ENCRYPTION_KEY || 'rover_ledger_google_token_key_32',
+  tokenEncryptionKey:
+    process.env.ONEDRIVE_TOKEN_ENCRYPTION_KEY ||
+    process.env.TOKEN_ENCRYPTION_KEY ||
+    process.env.GOOGLE_TOKEN_ENCRYPTION_KEY ||
+    'rover_ledger_google_token_key_32',
+
+  // Legacy Google OAuth & Google Drive configuration (Commented out after OneDrive migration)
+  // googleClientId: process.env.GOOGLE_CLIENT_ID || process.env.GoogleClientId,
+  // googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || process.env.googleClientSecret,
+  // googleRedirectUri: process.env.GOOGLE_REDIRECT_URI || process.env.GoogleRedirectURIs || 'http://localhost:3003/auth/google/callback',
+  // googleServiceAccountEmail: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || process.env['Google service account email'],
+  // googleTokenEncryptionKey: process.env.GOOGLE_TOKEN_ENCRYPTION_KEY || 'rover_ledger_google_token_key_32',
 };
 
 module.exports = { env };

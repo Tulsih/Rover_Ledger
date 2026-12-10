@@ -14,12 +14,6 @@ const DocumentType = Object.freeze({
  * Returns ['Income', 'Expense', 'Combined']
  */
 const DOCUMENT_TYPES = Object.freeze(Object.values(DocumentType));
-
-/**
- * Validates if a document type string matches any supported DocumentType (case-insensitive)
- * @param {string} type
- * @returns {boolean}
- */
 const isValidDocumentType = (type) => {
   if (!type || typeof type !== 'string') return false;
   const normalized = type.trim().toLowerCase();

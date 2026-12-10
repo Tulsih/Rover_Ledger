@@ -1,15 +1,24 @@
 const path = require("path");
 const documentRepository = require("../repositories/document.repository");
 const documentCaShareRepository = require("../repositories/documentCaShare.repository");
-const googleConfigRepository = require("../repositories/googleConfig.repository");
+// const googleConfigRepository = require("../repositories/googleConfig.repository"); // Commented out after OneDrive migration
 const onedriveService = require("./onedrive.service");
-const googledriveService = require("./googledrive.service");
-const { Role, DocumentType, DOCUMENT_TYPES, isValidDocumentType } = require("../enums");
+const onedriveAdminService = require("./onedriveAdmin.service");
+// const googledriveService = require("./googledrive.service"); // Commented out after OneDrive migration
+const {
+  Role,
+  DocumentCategory,
+  normalizeDocumentCategory,
+} = require("../enums");
+const {
+  UUID_REGEX,
+  parseDocumentType,
+  parseOptionalDocumentCategory,
+  parseDocumentDate,
+  assertValidDocumentUuid,
+} = require("../utils/documentValidation.util");
+const { streamToBuffer } = require("../utils/stream.util");
 const logger = require("../utils/logger.util");
-
-// Standard UUID format validator (36-character hex with hyphens)
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Document Service
@@ -21,46 +30,14 @@ class DocumentService {
    * Null, undefined, empty, or unlisted values are strictly rejected with 400 Bad Request.
    */
   _parseDocumentType(type) {
-    if (type === undefined || type === null || type === '') {
-      const err = new Error(
-        `Document type is required. Allowed values are '${DocumentType.INCOME}', '${DocumentType.EXPENSE}', or '${DocumentType.COMBINED}'.`
-      );
-      err.statusCode = 400;
-      throw err;
-    }
-
-    if (typeof type !== 'string') {
-      const err = new Error(
-        `Invalid document type. Allowed values are '${DocumentType.INCOME}', '${DocumentType.EXPENSE}', or '${DocumentType.COMBINED}'.`
-      );
-      err.statusCode = 400;
-      throw err;
-    }
-
-    const normalized = type.trim().toLowerCase();
-    if (['null', 'none', 'undefined', ''].includes(normalized)) {
-      const err = new Error(
-        `Document type cannot be null or empty. Allowed values are '${DocumentType.INCOME}', '${DocumentType.EXPENSE}', or '${DocumentType.COMBINED}'.`
-      );
-      err.statusCode = 400;
-      throw err;
-    }
-
-    if (normalized === 'income') return DocumentType.INCOME;
-    if (normalized === 'expense' || normalized === 'expence') return DocumentType.EXPENSE;
-    if (normalized === 'combined') return DocumentType.COMBINED;
-
-    const err = new Error(
-      `Invalid document type '${type}'. Allowed values are '${DocumentType.INCOME}', '${DocumentType.EXPENSE}', or '${DocumentType.COMBINED}'.`
-    );
-    err.statusCode = 400;
-    throw err;
+    return parseDocumentType(type);
   }
 
   async uploadDocument({
     file,
     documentName,
     documentType,
+    documentCategory,
     documentDate,
     user,
   }) {
@@ -82,24 +59,12 @@ class DocumentService {
       err.statusCode = 400;
       throw err;
     }
-    // 3. Validation & normalization: documentType
+    // 3. Validation & normalization: documentType & optional documentCategory
     const finalDocumentType = this._parseDocumentType(documentType);
+    const finalDocumentCategory = parseOptionalDocumentCategory(documentCategory);
 
     // 4. Validation: Date of document
-    if (!documentDate) {
-      const err = new Error("Date of document is required.");
-      err.statusCode = 400;
-      throw err;
-    }
-
-    const parsedDate = new Date(documentDate);
-    if (isNaN(parsedDate.getTime())) {
-      const err = new Error(
-        "Invalid Date of document format. Please provide a valid date string (e.g. YYYY-MM-DD).",
-      );
-      err.statusCode = 400;
-      throw err;
-    }
+    const parsedDate = parseDocumentDate(documentDate);
 
     // 5. Generate collision-resistant unique filename for OneDrive storage
     const timestampPrefix = Date.now();
@@ -128,6 +93,7 @@ class DocumentService {
     const documentRecord = await documentRepository.createDocument({
       documentName: documentName.trim(),
       documentType: finalDocumentType,
+      documentCategory: finalDocumentCategory,
       fileSize: file.size,
       fileType: file.mimetype || "application/octet-stream",
       documentDate: parsedDate,
@@ -326,35 +292,21 @@ class DocumentService {
   }
 
   /**
-   * Share an individual document with the CA via Google Drive
-   * 
+   * Share an individual document with the CA via Admin's Microsoft OneDrive
+   *
    * 1. Validates document exists and requesting user has access
    * 2. Checks if document is already shared with CA (idempotent)
-   * 3. Ensures company Google Drive is connected
-   * 4. Ensures CA shared folder exists in Google Drive
-   * 5. Streams document content from Microsoft OneDrive
-   * 6. Uploads invoice PDF directly to Google Drive CA folder
-   * 7. Records share event in database
-   * 
-   * @param {string} documentId - Document UUID
-   * @param {string|null} userId - Authenticated user ID
-   * @param {string|null} userRole - Authenticated user role
-   * @returns {Promise<object>} Share details with document object
+   * 3. Validates documentCategory ('RTH_invoice' | 'TRS_invoice')
+   * 4. Obtains valid delegated Microsoft Graph access token for Admin OneDrive
+   * 5. Resolves destination folder (RTH_invoices or TRS_YYYY/MMM_YYYY using doc.documentDate)
+   * 6. Shares main folder (RTH_invoices or TRS_YYYY) with CA (Read-only, requireSignIn=true)
+   * 7. Streams file from primary OneDrive & uploads to Admin OneDrive destination folder
+   * 8. Records share event in document_ca_shares
    */
-  async shareDocumentWithCa(documentId, userId = null, userRole = null) {
-    if (!documentId) {
-      const err = new Error("Document ID is required.");
-      err.statusCode = 400;
-      throw err;
-    }
+  async shareDocumentWithCa(documentId, userId = null, userRole = null, options = {}) {
+    assertValidDocumentUuid(documentId);
 
-    if (!UUID_REGEX.test(documentId)) {
-      const err = new Error(`Invalid document ID format '${documentId}'. Must be a valid UUID.`);
-      err.statusCode = 400;
-      throw err;
-    }
-
-    // 1. Fetch document and verify user access
+    // 1. Fetch document and verify access
     const doc = await this.getDocumentById(documentId, userId, userRole);
 
     // 2. Check if already shared with CA (Idempotent return)
@@ -368,43 +320,49 @@ class DocumentService {
           ...doc,
           isSharedWithCa: true,
           sharedWithCaAt: existingShare.sharedAt,
+          caOneDriveItemId: existingShare.oneDriveItemId,
+          caOneDriveWebUrl: existingShare.oneDriveWebUrl,
+          caFolderPath: existingShare.folderPath,
           googleDriveFileId: existingShare.googleDriveFileId,
           googleDriveViewUrl: existingShare.googleDriveWebViewLink,
         },
       };
     }
 
-    // 3. Verify company Google Drive connection
-    const googleConfig = await googleConfigRepository.getActiveConfig();
-    if (!googleConfig || !googleConfig.isConnected) {
-      const err = new Error("Company Google Drive is not connected. Please connect Google Drive in the Profile screen first.");
+    // 3. Resolve & validate documentCategory (RTH vs TRS)
+    const rawCategory = options.documentCategory || doc.documentCategory;
+    const resolvedCategory = normalizeDocumentCategory(rawCategory);
+    if (!resolvedCategory) {
+      const err = new Error(
+        `Document category is required for CA OneDrive routing. Provide '${DocumentCategory.RTH}' (or 'RTH') or '${DocumentCategory.TRS}' (or 'TRS').`
+      );
       err.statusCode = 400;
       throw err;
     }
 
-    // 4. Obtain valid Google access token
-    const accessToken = await googledriveService.getValidAccessToken();
+    // 4. Obtain valid delegated Microsoft Graph access token for Admin OneDrive
+    const accessToken = await onedriveAdminService.getValidAccessToken();
+    const connectionStatus = await onedriveAdminService.getConnectionStatus();
 
-    // 5. Ensure CA folder exists and is shared with CA
-    const folderId = await googledriveService.ensureCaFolderExists({
+    // 5. Resolve destination folder based on documentCategory and doc.documentDate (NOT upload date)
+    const folderInfo =
+      resolvedCategory === DocumentCategory.RTH
+        ? await onedriveAdminService.ensureRthFolder(accessToken)
+        : await onedriveAdminService.ensureTrsFolderHierarchy(accessToken, doc.documentDate);
+
+    // 6. Ensure main folder (RTH_invoices or TRS_YYYY) is shared with CA (Read-only)
+    const shareResult = await onedriveAdminService.ensureFolderSharedWithCa({
       accessToken,
-      existingFolderId: googleConfig.targetFolderId,
-      caEmail: googleConfig.caEmail,
+      folderId: folderInfo.shareFolderId,
+      folderPath: folderInfo.shareFolderPath,
+      caEmail: connectionStatus.caEmail,
     });
 
-    if (folderId && folderId !== googleConfig.targetFolderId) {
-      await googleConfigRepository.updateFolderId(googleConfig.id, folderId);
-    }
-
-    // 6. Fetch file stream from Microsoft OneDrive
+    // 7. Fetch file stream from primary OneDrive storage
     const { stream, contentType } = await this.getDocumentFileStream(documentId, userId, userRole);
-    const chunks = [];
-    for await (const chunk of stream) {
-      chunks.push(chunk);
-    }
-    const fileBuffer = Buffer.concat(chunks);
+    const fileBuffer = await streamToBuffer(stream);
 
-    // 7. Sanitize and prepare file name
+    // 8. Sanitize and prepare file name
     let targetFileName = doc.originalFileName || `${doc.documentName || 'invoice'}.pdf`;
     if (
       !targetFileName.toLowerCase().endsWith('.pdf') &&
@@ -413,39 +371,55 @@ class DocumentService {
       targetFileName = `${targetFileName}.pdf`;
     }
 
-    // 8. Upload PDF to target Google Drive folder
-    const uploadedFile = await googledriveService.uploadFileToFolder({
+    // 9. Upload invoice to Admin OneDrive destination folder
+    const uploadedFile = await onedriveAdminService.uploadFileToFolder({
       accessToken,
-      folderId,
+      folderId: folderInfo.targetFolderId,
       fileName: targetFileName,
       mimeType: contentType || 'application/pdf',
       buffer: fileBuffer,
     });
 
-    logger.info(`📤 Uploaded invoice '${targetFileName}' to Google Drive (ID: ${uploadedFile.id})`);
+    logger.info(
+      `📤 Uploaded invoice '${targetFileName}' to Admin OneDrive '${folderInfo.targetFolderPath}' (ID: ${uploadedFile.id})`
+    );
 
-    // 9. Record share in database
+    // 10. Record share in database
     const shareRecord = await documentCaShareRepository.createShare({
       documentId: doc.id,
-      googleDriveFileId: uploadedFile.id,
-      googleDriveWebViewLink: uploadedFile.webViewLink,
-      caEmail: googleConfig.caEmail,
+      oneDriveItemId: uploadedFile.id,
+      oneDriveWebUrl: uploadedFile.webUrl,
+      folderPath: folderInfo.targetFolderPath,
+      caEmail: shareResult.caEmail,
       sharedByUserId: userId || null,
     });
 
     return {
       alreadyShared: false,
-      message: "Document shared with CA successfully.",
+      message: "Document shared with CA via Microsoft OneDrive successfully.",
       share: shareRecord,
       document: {
         ...doc,
         isSharedWithCa: true,
         sharedWithCaAt: shareRecord.sharedAt,
-        googleDriveFileId: shareRecord.googleDriveFileId,
-        googleDriveViewUrl: shareRecord.googleDriveWebViewLink,
+        caOneDriveItemId: shareRecord.oneDriveItemId,
+        caOneDriveWebUrl: shareRecord.oneDriveWebUrl,
+        caFolderPath: shareRecord.folderPath,
       },
     };
   }
+
+  /* ============================================================================
+   * LEGACY GOOGLE DRIVE CA SHARE FLOW (Commented out after OneDrive migration)
+   * ============================================================================
+  async shareDocumentWithCaGoogleDrive(documentId, userId = null, userRole = null) {
+    ...
+    const googleConfig = await googleConfigRepository.getActiveConfig();
+    const accessToken = await googledriveService.getValidAccessToken();
+    const folderId = await googledriveService.ensureCaFolderExists(...);
+    const uploadedFile = await googledriveService.uploadFileToFolder(...);
+  }
+  ============================================================================ */
 }
 
 module.exports = new DocumentService();

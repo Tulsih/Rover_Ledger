@@ -6,6 +6,12 @@ const {
   determineUserRole,
 } = require('./role.enum');
 const { DocumentType, DOCUMENT_TYPES, isValidDocumentType } = require('./documentType.enum');
+const {
+  DocumentCategory,
+  DOCUMENT_CATEGORY,
+  normalizeDocumentCategory,
+  isValidDocumentCategory,
+} = require('./documentCategory');
 
 module.exports = {
   Role,
@@ -16,4 +22,8 @@ module.exports = {
   DocumentType,
   DOCUMENT_TYPES,
   isValidDocumentType,
+  DocumentCategory,
+  DOCUMENT_CATEGORY,
+  normalizeDocumentCategory,
+  isValidDocumentCategory,
 };

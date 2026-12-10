@@ -9,6 +9,7 @@ const DocumentDetails = pgTable('document_details', {
   id: uuid('id').defaultRandom().primaryKey(),
   documentName: varchar('documentName', { length: 255 }).notNull(),
   documentType: varchar('documentType', { length: 50 }), // optional: 'income', 'expense', or null
+  documentCategory: varchar('documentCategory', { length: 50 }), // 'RTH_invoice' | 'TRS_invoice'
   fileSize: bigint('fileSize', { mode: 'number' }).notNull(), // size in bytes
   fileType: varchar('fileType', { length: 100 }).notNull(), // MIME type (application/pdf)
   documentDate: timestamp('documentDate').notNull(), // Date of document entered by user

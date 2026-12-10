@@ -56,7 +56,7 @@ class AuthService {
    */
   async loginWithMicrosoft({ code, accessToken, redirectUri, codeVerifier, deviceInfo, ipAddress }) {
     let msProfile;
-    console.log('[Login with Microsoft] Request Body:', { code, accessToken, redirectUri, codeVerifier });
+    // console.log('[Login with Microsoft] Request Body:', { code, accessToken, redirectUri, codeVerifier });
 
     // In development or test environments, allow isolated mock login if enabled
     if (env.enableMockLogin && isMockAuthCode(code)) {

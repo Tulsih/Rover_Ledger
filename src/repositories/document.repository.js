@@ -24,12 +24,6 @@ const getSortOrder = (sortBy, order) => {
  * Handles all database operations for the `document_details` table using Drizzle ORM.
  */
 class DocumentRepository {
-  /**
-   * Helper to attach direct streaming and download URLs to document objects
-   * @param {object} doc
-   * @param {object|null} caShare
-   * @returns {object}
-   */
   _enrichDocument(doc, caShare = null) {
     if (!doc) return null;
     const { pdfCreated, ...cleanDoc } = doc;
@@ -39,16 +33,49 @@ class DocumentRepository {
       downloadUrl: `/documents/${doc.id}/download`,
       isSharedWithCa: Boolean(caShare),
       sharedWithCaAt: caShare?.sharedAt || null,
+      caOneDriveItemId: caShare?.oneDriveItemId || null,
+      caOneDriveWebUrl: caShare?.oneDriveWebUrl || null,
+      caFolderPath: caShare?.folderPath || null,
       googleDriveFileId: caShare?.googleDriveFileId || null,
       googleDriveViewUrl: caShare?.googleDriveWebViewLink || null,
     };
   }
 
   /**
-   * Helper to batch enrich document rows with CA share details
+   * Helper to batch enrich document rows with CA share details and uploader details concurrently
    * @param {Array} rows
    * @returns {Promise<Array>}
    */
+  async _enrichDocuments(rows) {
+    if (!rows || rows.length === 0) return [];
+    const [withShares, withUsers] = await Promise.all([
+      this._enrichDocumentsWithShares(rows),
+      this._enrichDocumentsWithUsers(rows),
+    ]);
+    return withShares.map((doc, idx) => ({
+      ...doc,
+      uploadedByUser: withUsers[idx]?.uploadedByUser || null,
+    }));
+  }
+
+  /**
+   * Shared SQL count projections for documentType breakdown
+   * @param {boolean} includePdf
+   * @returns {object}
+   */
+  _getTypeCountSelect(includePdf = false) {
+    const base = {
+      total: sql`count(*)::int`,
+      incomeInvoiceCount: sql`count(*) filter (where lower(${DocumentDetails.documentType}) = ${DocumentType.INCOME.toLowerCase()})::int`,
+      expenseInvoiceCount: sql`count(*) filter (where lower(${DocumentDetails.documentType}) = ${DocumentType.EXPENSE.toLowerCase()})::int`,
+      combinedInvoiceCount: sql`count(*) filter (where lower(${DocumentDetails.documentType}) = ${DocumentType.COMBINED.toLowerCase()})::int`,
+    };
+    if (includePdf) {
+      base.pdfCount = sql`count(*) filter (where lower(${DocumentDetails.fileType}) like '%pdf%' or lower(${DocumentDetails.originalFileName}) like '%.pdf')::int`;
+    }
+    return base;
+  }
+
   async _enrichDocumentsWithShares(rows) {
     if (!rows || rows.length === 0) return [];
     let shareMap = new Map();
@@ -125,6 +152,7 @@ class DocumentRepository {
       .values({
         documentName: data.documentName,
         documentType: data.documentType,
+        documentCategory: data.documentCategory || null,
         fileSize: data.fileSize,
         fileType: data.fileType,
         documentDate: new Date(data.documentDate),
@@ -198,6 +226,18 @@ class DocumentRepository {
         conditions.push(isNull(DocumentDetails.documentType));
       } else {
         conditions.push(ilike(DocumentDetails.documentType, typeStr));
+      }
+    }
+
+    // Filter by documentCategory ('RTH_invoice' or 'TRS_invoice')
+    if (filters.documentCategory !== undefined && filters.documentCategory !== '') {
+      const catStr = String(filters.documentCategory).trim().toLowerCase();
+      if (catStr !== 'undefined') {
+        if (catStr === 'null' || filters.documentCategory === null) {
+          conditions.push(isNull(DocumentDetails.documentCategory));
+        } else {
+          conditions.push(ilike(DocumentDetails.documentCategory, catStr));
+        }
       }
     }
 
@@ -315,8 +355,7 @@ class DocumentRepository {
     }
 
     const rows = await query;
-    const enrichedWithShares = await this._enrichDocumentsWithShares(rows);
-    const enrichedRows = await this._enrichDocumentsWithUsers(enrichedWithShares);
+    const enrichedRows = await this._enrichDocuments(rows);
 
     const totalPages = (limit && limit > 0) ? Math.max(1, Math.ceil(total / limit)) : 1;
 
@@ -348,13 +387,7 @@ class DocumentRepository {
     const whereClause = and(...conditions);
 
     const statsResult = await db
-      .select({
-        total: sql`count(*)::int`,
-        incomeInvoiceCount: sql`count(*) filter (where lower(${DocumentDetails.documentType}) = ${DocumentType.INCOME.toLowerCase()})::int`,
-        expenseInvoiceCount: sql`count(*) filter (where lower(${DocumentDetails.documentType}) = ${DocumentType.EXPENSE.toLowerCase()})::int`,
-        combinedInvoiceCount: sql`count(*) filter (where lower(${DocumentDetails.documentType}) = ${DocumentType.COMBINED.toLowerCase()})::int`,
-        pdfCount: sql`count(*) filter (where lower(${DocumentDetails.fileType}) like '%pdf%' or lower(${DocumentDetails.originalFileName}) like '%.pdf')::int`,
-      })
+      .select(this._getTypeCountSelect(true))
       .from(DocumentDetails)
       .where(whereClause);
 
@@ -390,19 +423,13 @@ class DocumentRepository {
         .limit(limit)
         .offset(offset),
       db
-        .select({
-          total: sql`count(*)::int`,
-          incomeInvoiceCount: sql`count(*) filter (where lower(${DocumentDetails.documentType}) = ${DocumentType.INCOME.toLowerCase()})::int`,
-          expenseInvoiceCount: sql`count(*) filter (where lower(${DocumentDetails.documentType}) = ${DocumentType.EXPENSE.toLowerCase()})::int`,
-          combinedInvoiceCount: sql`count(*) filter (where lower(${DocumentDetails.documentType}) = ${DocumentType.COMBINED.toLowerCase()})::int`,
-        })
+        .select(this._getTypeCountSelect(false))
         .from(DocumentDetails)
         .where(whereClause),
     ]);
 
     const total = parseInt(countResult[0]?.total || '0', 10);
-    const enrichedWithShares = await this._enrichDocumentsWithShares(rows);
-    const enrichedRows = await this._enrichDocumentsWithUsers(enrichedWithShares);
+    const enrichedRows = await this._enrichDocuments(rows);
 
     return {
       rows: enrichedRows,

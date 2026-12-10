@@ -7,6 +7,7 @@ const { DocumentDetails } = require('./document.model');
 const { RefreshTokens } = require('./refreshToken.model');
 const { CompanyGoogleConfigs } = require('./googleConfig.model');
 const { DocumentCaShares } = require('./documentCaShare.model');
+const { AppSettings } = require('./setting.model');
 
 module.exports = {
   RoverLedgers,
@@ -14,4 +15,5 @@ module.exports = {
   RefreshTokens,
   CompanyGoogleConfigs,
   DocumentCaShares,
+  AppSettings,
 };

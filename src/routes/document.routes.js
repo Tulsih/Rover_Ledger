@@ -3,6 +3,7 @@ const router = express.Router();
 const documentController = require('../controllers/document.controller');
 const { uploadDocumentFile } = require('../middlewares/upload.middleware');
 const { authenticateToken, optionalAuth } = require('../middlewares/auth.middleware');
+const { requireAdmin } = require('../middlewares/role.middleware');
 
 /**
  * Document Management Routes
@@ -73,10 +74,11 @@ router.delete(
   documentController.softDeleteDocument.bind(documentController)
 );
 
-// 10. Share single document with CA via Google Drive (Authenticated users only)
+// 10. Share single document with CA via Admin Microsoft OneDrive (Admin Only)
 router.post(
   '/:id/share-to-ca',
   authenticateToken,
+  requireAdmin,
   documentController.shareToCa.bind(documentController)
 );
 

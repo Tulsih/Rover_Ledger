@@ -9,7 +9,11 @@ const TAG_LENGTH = 16;
  * Derives a 32-byte key from the configured encryption key or JWT secret
  */
 function getEncryptionKey() {
-  const secret = env.googleTokenEncryptionKey || env.jwtSecret || 'rover_ledger_google_token_key_32';
+  const secret =
+    env.tokenEncryptionKey ||
+    env.googleTokenEncryptionKey ||
+    env.jwtSecret ||
+    'rover_ledger_google_token_key_32';
   return crypto.createHash('sha256').update(String(secret)).digest();
 }
 

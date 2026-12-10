@@ -20,8 +20,8 @@ servers:
 tags:
   - name: Authentication
     description: Microsoft OAuth 2.0 login and token handling
-  - name: Google Drive Integration
-    description: Connect company Google Drive and share documents with CA
+  - name: OneDrive CA Integration
+    description: Connect Admin Microsoft OneDrive and share RTH/TRS documents with CA
   - name: User Profile
     description: Authenticated user profile retrieval and modification
   - name: Document Management
@@ -850,21 +850,17 @@ paths:
 # COMPONENTS & SCHEMAS
 # ==========================================
   # ==========================================
-  # GOOGLE DRIVE INTEGRATION ENDPOINTS
+  # ONEDRIVE CA INTEGRATION ENDPOINTS
   # ==========================================
-  /auth/google/connect:
+  /auth/onedrive/connect:
     get:
       tags:
-        - Google Drive Integration
-      summary: Connect Company Google Drive (Admin Only)
+        - OneDrive CA Integration
+      summary: Connect Company Microsoft OneDrive (Admin Only)
       description: |
-        Initiates Google OAuth 2.0 authorization to link the company Google Drive account.
+        Initiates Microsoft Entra ID OAuth 2.0 authorization to link the Admin's Microsoft OneDrive account.
         **Access Control**: Restricted exclusively to users with **Role: Admin**.
-        
-        **Parameters**:
-        - `redirect=false` (Optional): Returns JSON object with `authUrl` for mobile/SPA clients instead of 302 redirecting.
-        - `caEmail` (Optional): CA Gmail address to grant Viewer permission to the shared folder.
-      operationId: connectGoogleDrive
+      operationId: connectOneDrive
       security:
         - bearerAuth: []
       parameters:
@@ -882,43 +878,27 @@ paths:
           schema:
             type: string
             format: email
-          description: CA email to grant Viewer access to target folder
+          description: CA Outlook email to grant Read access to target folders
       responses:
         '200':
           description: Authorization URL returned (when redirect=false)
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                    example: true
-                  message:
-                    type: string
-                  data:
-                    type: object
-                    properties:
-                      authUrl:
-                        type: string
-                        example: 'https://accounts.google.com/o/oauth2/v2/auth?...'
         '302':
-          description: Redirects browser to Google OAuth consent screen
+          description: Redirects browser to Microsoft OAuth consent screen
 
-  /auth/google/callback:
+  /auth/onedrive/callback:
     get:
       tags:
-        - Google Drive Integration
-      summary: Google OAuth Callback
-      description: Receives the authorization code from Google, exchanges it for tokens, encrypts the refresh token at rest, and ensures the CA folder is created.
-      operationId: googleOAuthCallback
+        - OneDrive CA Integration
+      summary: Microsoft OneDrive OAuth Callback
+      description: Exchanges the authorization code for Microsoft tokens, encrypts the refresh token at rest in `app_settings`, and initializes `RTH_invoices`.
+      operationId: oneDriveOAuthCallback
       parameters:
         - name: code
           in: query
           required: true
           schema:
             type: string
-          description: Google authorization code
+          description: Microsoft authorization code
         - name: state
           in: query
           required: false
@@ -926,76 +906,158 @@ paths:
             type: string
       responses:
         '200':
-          description: Successfully connected Google Drive
+          description: Successfully connected Microsoft OneDrive
         '400':
           description: Invalid authorization code or missing refresh token
 
-  /auth/google/status:
+  /auth/onedrive/status:
     get:
       tags:
-        - Google Drive Integration
-      summary: Get Google Drive Connection Status
-      description: Checks whether company Google Drive is currently connected. Used by the Profile screen menu.
-      operationId: getGoogleDriveStatus
+        - OneDrive CA Integration
+      summary: Get Microsoft OneDrive Connection Status
+      description: Checks whether Admin Microsoft OneDrive is currently connected.
+      operationId: getOneDriveStatus
       responses:
         '200':
           description: Current connection status
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                    example: true
-                  data:
-                    type: object
-                    properties:
-                      isConnected:
-                        type: boolean
-                        example: true
-                      googleEmail:
-                        type: string
-                        example: 'company.drive@gmail.com'
-                      caEmail:
-                        type: string
-                        example: 'accountant@gmail.com'
-                      targetFolderId:
-                        type: string
-                        example: '1lY9...folderId'
 
-  /auth/google/disconnect:
+  /auth/onedrive/disconnect:
     post:
       tags:
-        - Google Drive Integration
-      summary: Disconnect Google Drive (Admin Only)
-      description: |
-        Disconnects the active Google Drive account and revokes active session tokens.
-        **Access Control**: Restricted exclusively to users with **Role: Admin**.
-      operationId: disconnectGoogleDrive
+        - OneDrive CA Integration
+      summary: Disconnect Microsoft OneDrive (Admin Only)
+      description: Disconnects the active Admin OneDrive account and clears cached tokens.
+      operationId: disconnectOneDrive
       security:
         - bearerAuth: []
       responses:
         '200':
           description: Disconnected successfully
 
+  /onedrive/ca-folder:
+    get:
+      tags:
+        - OneDrive CA Integration
+      summary: Get Saved / Resolved OneDrive CA Folder & webUrl (Admin Only)
+      description: |
+        Retrieves the saved CA folder (or resolves RTH/TRS folder if `category` is passed), validates it against Microsoft Graph, and returns its `webUrl` for opening OneDrive directly.
+      operationId: getOneDriveCaFolder
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ['RTH_invoice', 'TRS_invoice']
+          description: Optional category to resolve RTH_invoices or TRS_YYYY/MMM_YYYY
+        - name: documentDate
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: Optional document date (YYYY-MM-DD) for TRS folder resolution
+      responses:
+        '200':
+          description: Folder info retrieved (or isConfigured=false)
+        '401':
+          description: Unauthorized or ONEDRIVE_REAUTH_REQUIRED
+        '403':
+          description: Forbidden or ONEDRIVE_CONSENT_REQUIRED
+        '404':
+          description: FOLDER_NOT_FOUND - Folder deleted or moved in OneDrive
+    put:
+      tags:
+        - OneDrive CA Integration
+      summary: Save Dynamically Selected OneDrive CA Folder (Admin Only)
+      description: Validates the selected folder via Microsoft Graph, stores it in `app_settings`, and optionally grants Read-only access to the CA.
+      operationId: saveOneDriveCaFolder
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [folderId]
+              properties:
+                driveId:
+                  type: string
+                folderId:
+                  type: string
+                shareWithCa:
+                  type: boolean
+                  default: true
+      responses:
+        '200':
+          description: CA folder saved successfully
+        '400':
+          description: Missing folderId or OneDrive disconnected
+        '404':
+          description: FOLDER_NOT_FOUND
+
+  /onedrive/folders:
+    get:
+      tags:
+        - OneDrive CA Integration
+      summary: List Root OneDrive Folders (Admin Only)
+      description: Lists top-level folders in the connected Admin OneDrive for the custom folder picker.
+      operationId: listOneDriveRootFolders
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Base64-encoded pagination cursor from previous nextCursor
+      responses:
+        '200':
+          description: Root folders list with optional nextCursor
+
+  /onedrive/folders/{folderId}/children:
+    get:
+      tags:
+        - OneDrive CA Integration
+      summary: List Child OneDrive Folders (Admin Only)
+      description: Lists subfolders inside a specific OneDrive folder for the custom folder picker.
+      operationId: listOneDriveChildFolders
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: folderId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Parent OneDrive folder item ID
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Base64-encoded pagination cursor from previous nextCursor
+      responses:
+        '200':
+          description: Child folders list with optional nextCursor
+        '404':
+          description: FOLDER_NOT_FOUND
+
   /documents/{id}/share-to-ca:
     post:
       tags:
         - Document Management
-        - Google Drive Integration
-      summary: Share Document with CA (Google Drive)
+        - OneDrive CA Integration
+      summary: Share Document with CA (Admin OneDrive - Admin Only)
       description: |
-        Shares a single invoice PDF directly with the CA's Google Drive.
-        
-        **Workflow**:
-        1. Validates user permission and document existence.
-        2. Retrieves the invoice file from Microsoft OneDrive.
-        3. Uploads the file into the company-owned Google Drive CA folder.
-        4. Grants viewer permission to the CA Gmail account.
-        5. Saves share audit record in the database.
-        
-        **Idempotent**: If already shared, returns existing share metadata without duplicate uploads.
+        Shares a single invoice PDF with the CA via Admin's Microsoft OneDrive.
+        **Access Control**: Restricted exclusively to **Role: Admin**.
+        - `RTH_invoice`: Uploads directly into `RTH_invoices/` and shares `RTH_invoices`.
+        - `TRS_invoice`: Routes by `documentDate` to `TRS_YYYY/MMM_YYYY/` and shares `TRS_YYYY`.
       operationId: shareDocumentToCa
       security:
         - bearerAuth: []
@@ -1007,15 +1069,28 @@ paths:
           schema:
             type: string
             format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                documentCategory:
+                  type: string
+                  enum: ['RTH_invoice', 'TRS_invoice']
+                  description: Required if not already set on the document record
       responses:
         '200':
           description: Document was already shared with CA (idempotent response)
         '201':
           description: Document uploaded and shared with CA successfully
         '400':
-          description: Company Google Drive not connected or invalid document ID
+          description: Company OneDrive not connected, missing documentCategory, or invalid document ID
         '401':
           description: Unauthorized - Invalid or missing token
+        '403':
+          description: Forbidden - Admin role required
         '404':
           description: Document not found
 

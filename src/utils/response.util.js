@@ -1,3 +1,5 @@
+const logger = require('./logger.util');
+
 /**
  * Standard API Response Helper
  * 
@@ -40,7 +42,18 @@ const sendError = (res, statusCode = 500, message = 'Internal Server Error', err
   });
 };
 
+/**
+ * Standardized controller error handler using pino logger.
+ */
+const handleControllerError = (res, tag, error, defaultStatus = 500) => {
+  logger.error(`[${tag} Error]: ${error.message}`);
+  const statusCode = error.statusCode || defaultStatus;
+  const extra = error.code ? { code: error.code } : null;
+  return sendError(res, statusCode, error.message, extra);
+};
+
 module.exports = {
   sendSuccess,
   sendError,
+  handleControllerError,
 };

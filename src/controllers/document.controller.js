@@ -35,13 +35,14 @@ class DocumentController {
   async uploadDocument(req, res, next) {
     try {
       const file = req.file;
-      const { documentName, documentType, documentDate } = req.body || {};
+      const { documentName, documentType, documentCategory, documentDate } = req.body || {};
       const user = req.user || null;
 
       const createdDocument = await documentService.uploadDocument({
         file,
         documentName,
         documentType,
+        documentCategory,
         documentDate,
         user,
       });
@@ -263,7 +264,7 @@ class DocumentController {
   }
 
   /**
-   * Share a single document with the CA via Google Drive
+   * Share a single document with the CA via Admin Microsoft OneDrive (Admin Only)
    * POST /documents/:id/share-to-ca
    */
   async shareToCa(req, res, next) {
@@ -271,8 +272,11 @@ class DocumentController {
       const documentId = req.params?.id;
       const userId = req.user?.UserId || null;
       const userRole = req.user?.Role || null;
+      const documentCategory = req.body?.documentCategory || req.query?.documentCategory || null;
 
-      const result = await documentService.shareDocumentWithCa(documentId, userId, userRole);
+      const result = await documentService.shareDocumentWithCa(documentId, userId, userRole, {
+        documentCategory,
+      });
 
       return sendSuccess(
         res,

@@ -11,7 +11,12 @@ const DocumentCaShares = pgTable('document_ca_shares', {
   documentId: uuid('documentId')
     .references(() => DocumentDetails.id, { onDelete: 'cascade' })
     .notNull(),
-  googleDriveFileId: varchar('googleDriveFileId', { length: 255 }).notNull(),
+  // Microsoft OneDrive CA Share tracking fields
+  oneDriveItemId: varchar('oneDriveItemId', { length: 255 }),
+  oneDriveWebUrl: text('oneDriveWebUrl'),
+  folderPath: varchar('folderPath', { length: 255 }),
+  // Legacy Google Drive fields (nullable for OneDrive migration)
+  googleDriveFileId: varchar('googleDriveFileId', { length: 255 }),
   googleDriveWebViewLink: text('googleDriveWebViewLink'),
   caEmail: varchar('caEmail', { length: 255 }).notNull(),
   sharedByUserId: uuid('sharedByUserId'),

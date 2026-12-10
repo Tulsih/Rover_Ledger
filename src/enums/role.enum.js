@@ -11,12 +11,6 @@ const Role = Object.freeze({
  * Valid roles list dynamically extracted via Object.values()
  */
 const ROLES = Object.freeze(Object.values(Role));
-
-/**
- * Validate if a role string matches any valid Role
- * @param {string} role
- * @returns {boolean}
- */
 const isValidRole = (role) => typeof role === 'string' && ROLES.includes(role);
 
 /**

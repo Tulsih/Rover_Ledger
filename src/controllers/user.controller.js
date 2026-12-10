@@ -1,5 +1,5 @@
 const userService = require('../services/user.service');
-const { sendSuccess, sendError } = require('../utils/response.util');
+const { sendSuccess, sendError, handleControllerError } = require('../utils/response.util');
 
 /**
  * User Controller
@@ -23,8 +23,7 @@ class UserController {
 
       return sendSuccess(res, 200, 'User profile fetched successfully', profile);
     } catch (error) {
-      console.error('[UserController.getProfile Error]:', error.message);
-      return sendError(res, 404, error.message);
+      return handleControllerError(res, 'UserController.getProfile', error, 404);
     }
   }
 
@@ -54,8 +53,7 @@ class UserController {
 
       return sendSuccess(res, 200, 'User profile updated successfully', updatedProfile);
     } catch (error) {
-      console.error('[UserController.updateProfile Error]:', error.message);
-      return sendError(res, 400, error.message);
+      return handleControllerError(res, 'UserController.updateProfile', error, 400);
     }
   }
 
@@ -80,9 +78,7 @@ class UserController {
         result
       );
     } catch (error) {
-      console.error('[UserController.deleteProfile Error]:', error.message);
-      const statusCode = error.statusCode || 500;
-      return sendError(res, statusCode, error.message);
+      return handleControllerError(res, 'UserController.deleteProfile', error, 500);
     }
   }
 }
