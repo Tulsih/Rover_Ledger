@@ -1,4 +1,4 @@
-name: Rover Ledger 
+name: Rover Ledger
 on:
   push:
     branches:
