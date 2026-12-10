@@ -22,6 +22,14 @@ jobs:
       JWT_SECRET: ci_test_jwt_secret
       JWT_ACCESS_SECRET: ci_test_access_secret
       JWT_REFRESH_SECRET: ci_test_refresh_secret
+      MICROSOFT_CLIENT_ID: ci-mock-client-id
+      MICROSOFT_TENANT_ID: common
+      MICROSOFT_CLIENT_SECRET: ci-mock-client-secret
+      MICROSOFT_REDIRECT_URI: roverledger://auth
+      MICROSOFT_ONEDRIVE_TENANT_ID: common
+      MICROSOFT_ONEDRIVE_REDIRECT_URI: http://localhost:3003/auth/onedrive/callback
+      CA_EMAIL_DEFAULT: ca@example.com
+      ONEDRIVE_TOKEN_ENCRYPTION_KEY: ci_32_char_encryption_key_123456
       ENABLE_MOCK_LOGIN: "true"
 
     # Temporary PostgreSQL database for CI testing
