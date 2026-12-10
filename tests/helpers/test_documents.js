@@ -1,8 +1,10 @@
 const http = require('http');
-const app = require('./src/app');
-const onedriveService = require('./src/services/onedrive.service');
-const { generateToken } = require('./src/utils/jwt.util');
-const { pool } = require('./src/db');
+const crypto = require('crypto');
+const app = require('../../src/app');
+const onedriveService = require('../../src/services/onedrive.service');
+const { installOneDriveMock } = require('./mockOneDrive.helper');
+const { generateToken } = require('../../src/utils/jwt.util');
+const { pool } = require('../../src/db');
 
 /**
  * Builds a multipart/form-data body buffer with boundary
@@ -38,17 +40,24 @@ function createMultipartBody(boundary, fields, file) {
 }
 
 async function runDocumentTests() {
-  console.log('🧪 Starting Rover Ledger Document & Microsoft OneDrive End-to-End Test Suite...\n');
+  const isRealOneDrive = process.argv.includes('--real') || process.env.REAL_ONEDRIVE_TEST === 'true';
+  console.log(
+    `🧪 Starting Rover Ledger Document & Microsoft OneDrive End-to-End Test Suite (${
+      isRealOneDrive ? 'REAL ONEDRIVE' : 'MOCKED ONEDRIVE (CI)'
+    })...\n`
+  );
 
+  const oneDriveMock = isRealOneDrive ? null : installOneDriveMock();
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(5006, resolve));
   const baseUrl = 'http://localhost:5006';
 
   const uploadedOneDriveItemIds = [];
-  const testUserId = '00000000-1111-2222-3333-444444444444';
+  const testUserId = crypto.randomUUID();
+  const testUserEmail = `auth_user_docs.${Date.now()}@roverledger.com`;
   const testUserToken = generateToken({
     UserId: testUserId,
-    Email: 'auth_user_docs@roverledger.com',
+    Email: testUserEmail,
     Role: 'User',
   });
 
@@ -127,11 +136,12 @@ async function runDocumentTests() {
 
   try {
     // Seed test user in Rover_ledgers to satisfy DB foreign key constraint
-    await pool.query(`
-      INSERT INTO "Rover_ledgers" ("UserId", "FirstName", "LastName", "Email", "Role", "isActive", "SoftDelete")
-      VALUES ('${testUserId}', 'DocTest', 'User', 'auth_user_docs@roverledger.com', 'User', true, false)
-      ON CONFLICT ("UserId") DO NOTHING;
-    `);
+    await pool.query(
+      `INSERT INTO "Rover_ledgers" ("UserId", "FirstName", "LastName", "Email", "Role", "isActive", "SoftDelete")
+       VALUES ($1, 'DocTest', 'User', $2, 'User', true, false)
+       ON CONFLICT ("UserId") DO NOTHING`,
+      [testUserId, testUserEmail]
+    );
 
     // 0. Validation Testing: Upload without authtoken (must be rejected 401)
     console.log('0️⃣ Testing Upload Validation (Unauthenticated upload requires token)...');
@@ -513,12 +523,19 @@ async function runDocumentTests() {
     if (listAfterDelete.data.data.rows.some(r => r.id === doc1.id)) {
       throw new Error('Soft-deleted document still appeared in default /documents list');
     }
-    // Verify file is actually deleted from Microsoft OneDrive
+    // Verify file is actually deleted from Microsoft OneDrive (no false-positive catch)
+    let stillExists = false;
     try {
       await onedriveService.getFileMetadataFromOneDrive(doc1.oneDriveItemId);
-      throw new Error('Expected file to be removed from Microsoft OneDrive, but it was still found');
+      stillExists = true;
     } catch (err) {
+      if (err.statusCode !== 404 && !/not found/i.test(err.message)) {
+        throw new Error(`Unexpected error checking deleted OneDrive item: ${err.message}`);
+      }
       console.log('   ✅ Confirmed: File was permanently removed from Microsoft OneDrive storage.');
+    }
+    if (stillExists) {
+      throw new Error('Expected file to be removed from Microsoft OneDrive, but it was still found');
     }
 
     console.log('   ✅ Soft delete verified: softDelete = true, excluded from active queries.\n');
@@ -530,23 +547,28 @@ async function runDocumentTests() {
   } finally {
     // Clean up test user (will also CASCADE clean up any DB documents)
     try {
-      await pool.query(`DELETE FROM "Rover_ledgers" WHERE "UserId" = '${testUserId}';`);
+      await pool.query(`DELETE FROM "Rover_ledgers" WHERE "UserId" = $1`, [testUserId]);
     } catch (cleanUserErr) {
       console.warn('   Could not clean up test user:', cleanUserErr.message);
     }
 
-    // Clean up uploaded test files from Microsoft OneDrive
+    // Clean up remaining uploaded test files from OneDrive (or mock store)
     console.log('🧹 Cleaning up uploaded test files from Microsoft OneDrive...');
     for (const itemId of uploadedOneDriveItemIds) {
       try {
         await onedriveService.deleteFileFromOneDrive(itemId);
         console.log(`   Deleted OneDrive test item: ${itemId}`);
       } catch (cleanupErr) {
-        console.warn(`   Could not delete test item ${itemId}:`, cleanupErr.message);
+        if (cleanupErr.statusCode !== 404 && !/not found/i.test(cleanupErr.message)) {
+          console.warn(`   Could not delete test item ${itemId}:`, cleanupErr.message);
+        }
       }
     }
 
-    server.close();
+    if (oneDriveMock) {
+      oneDriveMock.restore();
+    }
+    await new Promise((resolve) => server.close(resolve));
     await pool.end();
   }
 }

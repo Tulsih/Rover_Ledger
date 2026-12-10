@@ -1,15 +1,15 @@
 const http = require('http');
-const app = require('./src/app');
-const cryptoUtil = require('./src/utils/crypto.util');
-const googleConfigRepository = require('./src/repositories/googleConfig.repository');
-const documentCaShareRepository = require('./src/repositories/documentCaShare.repository');
-const documentRepository = require('./src/repositories/document.repository');
-const userRepository = require('./src/repositories/user.repository');
-const { Role } = require('./src/enums');
-const { generateAccessToken } = require('./src/utils/jwt.util');
-const { RoverLedgers } = require('./src/models');
+const app = require('../../src/app');
+const cryptoUtil = require('../../src/utils/crypto.util');
+const googleConfigRepository = require('../../src/repositories/googleConfig.repository');
+const documentCaShareRepository = require('../../src/repositories/documentCaShare.repository');
+const documentRepository = require('../../src/repositories/document.repository');
+const userRepository = require('../../src/repositories/user.repository');
+const { Role } = require('../../src/enums');
+const { generateAccessToken } = require('../../src/utils/jwt.util');
+const { RoverLedgers } = require('../../src/models');
 const { inArray } = require('drizzle-orm');
-const { pool, testConnection, db } = require('./src/db');
+const { pool, testConnection, db } = require('../../src/db');
 
 async function runGoogleDriveTests() {
   console.log('🧪 Starting Rover Ledger Google Drive Integration Test Suite...\n');

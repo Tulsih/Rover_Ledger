@@ -6,13 +6,16 @@
   "scripts": {
     "start": "node src/app.js",
     "dev": "nodemon src/app.js",
-    "test": "node test_endpoints.js && node test_documents.js",
-    "test:auth": "node test_endpoints.js",
-    "test:documents": "node test_documents.js",
-    "test:google": "node test_google_drive.js",
-    "test:role": "node test_role_scoping.js",
-    "test:all": "node test_endpoints.js && node test_documents.js && node test_google_drive.js && node test_role_scoping.js",
+    "test": "node tests/helpers/test_endpoints.js && node tests/helpers/test_documents.js && node tests/helpers/test_role_scoping.js && node tests/helpers/test_onedrive_share.js",
+    "test:auth": "node tests/helpers/test_endpoints.js",
+    "test:documents": "node tests/helpers/test_documents.js",
+    "test:google": "node tests/helpers/test_google_drive.js",
+    "test:role": "node tests/helpers/test_role_scoping.js",
+    "test:onedrive": "node tests/helpers/test_onedrive_share.js",
+    "test:integration": "node tests/helpers/test_documents.js --real",
+    "test:all": "node tests/helpers/test_endpoints.js && node tests/helpers/test_documents.js && node tests/helpers/test_role_scoping.js && node tests/helpers/test_onedrive_share.js",
     "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push --force"
   },
   "keywords": [

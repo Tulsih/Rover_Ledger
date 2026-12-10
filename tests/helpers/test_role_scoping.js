@@ -1,5 +1,5 @@
 const http = require('http');
-const app = require('./src/app');
+const app = require('../../src/app');
 const {
   Role,
   ROLES,
@@ -9,12 +9,12 @@ const {
   DocumentType,
   DOCUMENT_TYPES,
   isValidDocumentType,
-} = require('./src/enums');
-const { generateAccessToken } = require('./src/utils/jwt.util');
-const userRepository = require('./src/repositories/user.repository');
-const documentRepository = require('./src/repositories/document.repository');
-const { pool, db } = require('./src/db');
-const { DocumentDetails, RoverLedgers } = require('./src/models');
+} = require('../../src/enums');
+const { generateAccessToken } = require('../../src/utils/jwt.util');
+const userRepository = require('../../src/repositories/user.repository');
+const documentRepository = require('../../src/repositories/document.repository');
+const { pool, db } = require('../../src/db');
+const { DocumentDetails, RoverLedgers } = require('../../src/models');
 const { eq, inArray } = require('drizzle-orm');
 
 async function runRoleScopingTests() {

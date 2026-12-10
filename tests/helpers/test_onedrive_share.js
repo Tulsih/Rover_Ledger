@@ -1,17 +1,17 @@
 const http = require('http');
 const axios = require('axios');
-const app = require('./src/app');
-const cryptoUtil = require('./src/utils/crypto.util');
-const settingRepository = require('./src/repositories/setting.repository');
-const onedriveAdminService = require('./src/services/onedriveAdmin.service');
-const documentCaShareRepository = require('./src/repositories/documentCaShare.repository');
-const documentRepository = require('./src/repositories/document.repository');
-const userRepository = require('./src/repositories/user.repository');
-const { Role, DocumentCategory } = require('./src/enums');
-const { generateAccessToken } = require('./src/utils/jwt.util');
-const { RoverLedgers } = require('./src/models');
+const app = require('../../src/app');
+const cryptoUtil = require('../../src/utils/crypto.util');
+const settingRepository = require('../../src/repositories/setting.repository');
+const onedriveAdminService = require('../../src/services/onedriveAdmin.service');
+const documentCaShareRepository = require('../../src/repositories/documentCaShare.repository');
+const documentRepository = require('../../src/repositories/document.repository');
+const userRepository = require('../../src/repositories/user.repository');
+const { Role, DocumentCategory } = require('../../src/enums');
+const { generateAccessToken } = require('../../src/utils/jwt.util');
+const { RoverLedgers } = require('../../src/models');
 const { inArray } = require('drizzle-orm');
-const { pool, testConnection, db } = require('./src/db');
+const { pool, testConnection, db } = require('../../src/db');
 
 async function runOneDriveShareTests() {
   console.log('🧪 Starting Rover Ledger OneDrive CA Integration Test Suite...\n');

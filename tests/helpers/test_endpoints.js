@@ -1,16 +1,20 @@
 const http = require('http');
-const app = require('./src/app');
-const userRepository = require('./src/repositories/user.repository');
-const { generateToken } = require('./src/utils/jwt.util');
-const { getMicrosoftAuthUrl } = require('./src/utils/microsoft.util');
-const { pool } = require('./src/db');
+const app = require('../../src/app');
+const userRepository = require('../../src/repositories/user.repository');
+const { generateToken } = require('../../src/utils/jwt.util');
+const { getMicrosoftAuthUrl } = require('../../src/utils/microsoft.util');
+const { env } = require('../../src/configs/env');
+const { installOneDriveMock } = require('../helpers/mockOneDrive.helper');
+const { pool } = require('../../src/db');
 
 async function runTests() {
   console.log('🧪 Starting Rover Ledger End-to-End Test Suite...\n');
 
+  const oneDriveMock = installOneDriveMock();
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(5005, resolve));
   const baseUrl = 'http://localhost:5005';
+  let createdUserId = null;
 
   const makeRequest = (path, method = 'GET', body = null, token = null) => {
     return new Promise((resolve, reject) => {
@@ -54,7 +58,11 @@ async function runTests() {
     console.log('2️⃣ Testing Microsoft OAuth URL Generation...');
     const msUrl = getMicrosoftAuthUrl();
     console.log('   Generated Microsoft OAuth URL:', msUrl);
-    if (!msUrl.includes('c82efa2d-bb5b-4a0d-b933-48161ad556cd') || !msUrl.includes('b8634db0-771b-4791-8274-a289121bec0a')) {
+    if (
+      !msUrl.includes('login.microsoftonline.com') ||
+      (env.microsoftClientId && !msUrl.includes(env.microsoftClientId)) ||
+      (env.microsoftTenantId && !msUrl.includes(env.microsoftTenantId))
+    ) {
       throw new Error('Microsoft OAuth URL missing client or tenant ID');
     }
     const msUrlRes = await makeRequest('/auth/microsoft?redirect=false');
@@ -77,6 +85,7 @@ async function runTests() {
       SoftDelete: false,
     });
 
+    createdUserId = createdUser.UserId;
     console.log('   Created User in Rover_ledgers table:', createdUser);
     const requiredFields = [
       'UserId', 'FirstName', 'LastName', 'Email', 'Gender',
@@ -144,6 +153,8 @@ async function runTests() {
 
     // 7. Test Logout & Re-login Reactivation Flow
     console.log('7️⃣ Testing API 4: Logout & Re-login Reactivation Flow...');
+    // Ensure clean starting state for mock user
+    await pool.query(`DELETE FROM "Rover_ledgers" WHERE "Email" = $1`, ['shraddha.chauhan@roverledger.com']);
     
     // Initial login via dummy code (User: Shraddha Chauhan)
     const initialLoginRes = await makeRequest('/auth/microsoft', 'POST', { code: 'shraddha' });
@@ -320,7 +331,7 @@ async function runTests() {
     // 10. Testing Automatic Role Assignment on Login (Admin vs User)
     console.log('🔟 Testing Automatic Role Assignment on Login (Admin vs User)...');
 
-    const { determineUserRole, DEFAULT_ADMIN_EMAILS } = require('./src/enums');
+    const { determineUserRole, DEFAULT_ADMIN_EMAILS } = require('../../src/enums');
     if (determineUserRole('admin@roverledger.com') !== 'Admin') throw new Error('Expected admin@roverledger.com to be Admin');
     if (determineUserRole('ADMIN@ROVERLEDGER.COM') !== 'Admin') throw new Error('Expected case-insensitive match for Admin');
     if (determineUserRole('regular.user@roverledger.com') !== 'User') throw new Error('Expected regular.user to be User');
@@ -349,8 +360,6 @@ async function runTests() {
     }
     console.log(`   ✅ Standard login assigned Role: '${regularUser.Role}' for email: ${regularUser.Email}`);
 
-    // Clean up test mock users from database
-    await pool.query(`DELETE FROM "Rover_ledgers" WHERE "Email" IN ($1, $2)`, ['admin@roverledger.com', 'employee@roverledger.com']);
     console.log('   ✅ Automatic role assignment verified successfully.\n');
 
     console.log('🎉 ALL TESTS PASSED SUCCESSFULLY! Everything is functioning properly.\n');
@@ -358,7 +367,19 @@ async function runTests() {
     console.error('❌ Test failed:', err);
     process.exitCode = 1;
   } finally {
-    server.close();
+    try {
+      await pool.query(
+        `DELETE FROM "Rover_ledgers" WHERE "Email" IN ($1, $2, $3)`,
+        ['shraddha.chauhan@roverledger.com', 'admin@roverledger.com', 'employee@roverledger.com']
+      );
+      if (createdUserId) {
+        await pool.query(`DELETE FROM "Rover_ledgers" WHERE "UserId" = $1`, [createdUserId]);
+      }
+    } catch (cleanupErr) {
+      console.warn('   Cleanup warning:', cleanupErr.message);
+    }
+    oneDriveMock.restore();
+    await new Promise((resolve) => server.close(resolve));
     await pool.end();
   }
 }
