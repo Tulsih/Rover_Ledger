@@ -26,6 +26,8 @@ tags:
     description: Authenticated user profile retrieval and modification
   - name: Document Management
     description: Upload, filter, fetch, download, and soft delete documents synced to Microsoft OneDrive
+  - name: Mobile Updates
+    description: Automatic Android APK update check and private GitHub Release streaming
   - name: System
     description: Health check and root information endpoints
 
@@ -1046,6 +1048,76 @@ paths:
           description: Child folders list with optional nextCursor
         '404':
           description: FOLDER_NOT_FOUND
+
+  /api/mobile/updates/latest:
+    get:
+      tags:
+        - Mobile Updates
+      summary: Check Latest Android App Version
+      description: Checks the latest eligible published GitHub release for Rover-Ledger, parses `release.json`, and compares `buildNumber` numerically.
+      operationId: getLatestMobileUpdate
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: platform
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: ['android']
+        - name: currentVersion
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '1.0.0'
+        - name: currentBuildNumber
+          in: query
+          required: true
+          schema:
+            type: integer
+            example: 2
+      responses:
+        '200':
+          description: Update status evaluated successfully
+        '400':
+          description: Unsupported platform or invalid version/buildNumber
+        '401':
+          description: Unauthorized - Invalid or missing employee JWT
+        '404':
+          description: No eligible release found
+        '502':
+          description: Invalid release metadata or upstream auth failure
+        '503':
+          description: GitHub rate limited or unavailable
+
+  /api/mobile/updates/download:
+    get:
+      tags:
+        - Mobile Updates
+      summary: Stream Latest Android APK
+      description: Streams `Rover-Ledger.apk` directly from the private GitHub release to an authorized employee without buffering in memory or exposing GitHub credentials.
+      operationId: downloadLatestMobileApk
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: platform
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: ['android']
+      responses:
+        '200':
+          description: Binary APK stream (`application/vnd.android.package-archive`)
+        '400':
+          description: Unsupported platform
+        '401':
+          description: Unauthorized - Invalid or missing employee JWT
+        '404':
+          description: No eligible release found
+        '502':
+          description: Missing APK asset or upstream error
 
   /documents/{id}/share-to-ca:
     post:

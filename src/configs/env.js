@@ -54,6 +54,12 @@ const env = {
     process.env.GOOGLE_TOKEN_ENCRYPTION_KEY ||
     'rover_ledger_google_token_key_32',
 
+  // GitHub Private Releases (Mobile App Auto-Update)
+  githubReleaseToken: process.env.GITHUB_RELEASE_TOKEN,
+  githubOwner: process.env.GITHUB_OWNER || 'vedant-techrover',
+  githubRepository: process.env.GITHUB_REPOSITORY || 'Rover-Ledger',
+  githubReleaseCacheTtlSeconds: parseInt(process.env.GITHUB_RELEASE_CACHE_TTL_SECONDS || '60', 10),
+
   // Legacy Google OAuth & Google Drive configuration (Commented out after OneDrive migration)
   // googleClientId: process.env.GOOGLE_CLIENT_ID || process.env.GoogleClientId,
   // googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || process.env.googleClientSecret,

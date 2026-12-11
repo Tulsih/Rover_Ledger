@@ -12,7 +12,7 @@ const { errorHandler, notFoundHandler } = require('./middlewares/error.middlewar
 const logger = require('./utils/logger.util');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3003;
 
 // Load Swagger document
 const swaggerDocument = YAML.load(path.join(__dirname, '../swagger.yaml'));
